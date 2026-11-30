@@ -10,7 +10,8 @@
 //!   (`yt-dlp.exe` on Windows).
 //! - Unix: `yt-dlp` is a relative symbolic link to `.yt-dlp/<install>/yt-dlp`. A new
 //!   install replaces the link with one atomic rename, which also replaces an
-//!   obsolete one-file `yt-dlp`. It keeps the install it replaced, so a yt-dlp
+//!   obsolete one-file `yt-dlp`; a directory left by older installers is moved
+//!   aside first. It keeps the install it replaced, so a yt-dlp
 //!   still running from it can finish, and removes older ones.
 //! - Windows: `.yt-dlp/active` selects a complete, immutable `install-*` folder.
 //!   Publication atomically replaces this selector file; readers resolve either
@@ -180,16 +181,28 @@ fn activate(staging: tempfile::TempDir, entry_name: &str, directory: &Path) -> R
         .ok()
         .filter(|link| link.starts_with(PACKAGE_DIR))
         .and_then(|link| link.parent()?.file_name().map(ToOwned::to_owned));
+    // Older installers unpacked the build into a directory with the entry's
+    // name, which a link cannot replace.
+    let displaced = if std::fs::symlink_metadata(&entry).is_ok_and(|m| m.is_dir()) {
+        let name = format!("replaced-{}", name.display());
+        std::fs::rename(&entry, root.join(&name))?;
+        Some(std::ffi::OsString::from(name))
+    } else {
+        None
+    };
     let link = tempfile::Builder::new()
         .prefix(".yt-dlp-")
         .make_in(directory, |path| std::os::unix::fs::symlink(&target, path));
     let persisted =
         link.and_then(|link| link.into_temp_path().persist(&entry).map_err(|e| e.error));
     if let Err(error) = persisted {
+        if let Some(displaced) = displaced {
+            std::fs::rename(root.join(displaced), &entry)?;
+        }
         std::fs::remove_dir_all(&install)?;
         return Err(error.into());
     }
-    remove_other_installs(&root, &[Some(name), previous])?;
+    remove_other_installs(&root, &[Some(name), previous.or(displaced)])?;
     Ok(entry)
 }
 

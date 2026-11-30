@@ -295,6 +295,42 @@ async fn yt_dlp_replaces_one_file_install_and_updates_by_downloading_again() {
     task.abort();
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn yt_dlp_replaces_the_directory_of_an_older_unpacked_install() {
+    let dir = temp();
+    let (archive, executable) = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", _) => ("yt-dlp_macos.zip", "yt-dlp_macos"),
+        (_, "aarch64") => ("yt-dlp_linux_aarch64.zip", "yt-dlp_linux_aarch64"),
+        _ => ("yt-dlp_linux.zip", "yt-dlp_linux"),
+    };
+    let script = "#!/bin/sh\nprintf '2026.01.01\\n'\n";
+    let assets = Arc::new(Mutex::new(vec![(
+        archive.to_string(),
+        unpacked(executable, script),
+    )]));
+    let (url, task) = server(assets, Arc::new(AtomicUsize::new(0))).await;
+    let installer = YtDlpInstaller {
+        client: ReleaseClient::new(&url).unwrap(),
+    };
+    let entry = dir.path().join("yt-dlp");
+    std::fs::create_dir(&entry).unwrap();
+    std::fs::write(entry.join("yt-dlp"), "older build").unwrap();
+    let token = CancellationToken::new();
+    installer.install(dir.path(), &token).await.unwrap();
+    assert_eq!(run(&entry), "2026.01.01\n");
+    let older = || {
+        install_dirs(dir.path())
+            .into_iter()
+            .any(|install| install.join("yt-dlp").metadata().unwrap().len() == 11)
+    };
+    assert!(older(), "the replaced build stays for runs still using it");
+    installer.update(dir.path(), &token).await.unwrap();
+    assert!(!older(), "the next install removes it");
+    assert_eq!(run(&entry), "2026.01.01\n");
+    task.abort();
+}
+
 #[tokio::test]
 async fn concurrent_yt_dlp_installs_leave_a_working_install() {
     let (os, arch) = match std::env::consts::OS {

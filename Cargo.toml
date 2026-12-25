@@ -8,7 +8,7 @@ description = "Managed external binary dependencies and token-free GitHub releas
 
 [dependencies]
 async-trait = "0.1"
-dirs = "6"
+dirs = "7"
 flate2 = "1"
 futures = "0.3"
 regex = "1"
@@ -23,13 +23,13 @@ tokio-util = "0.7"
 url = "2.5"
 versions = "8"
 which = "8"
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [dev-dependencies]
 axum = "0.8"
